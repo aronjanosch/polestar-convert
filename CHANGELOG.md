@@ -4,6 +4,22 @@
 
 For Polestar 0.4.1: the page's compiler and data are Polestar 0.4.1's.
 
+- **RestedXP: no more "needs a look" for what the converter handles**: the
+  report's list of lines to look at now holds only what is really unknown (a
+  command or quest the converter does not know). Steps RXP itself hides (a
+  `skip` or a misspelt condition word), trainers and vendors left to Polestar's
+  nearest one, places taken from RXP's last point, explore and escort
+  objectives done as the whole quest, and routes left out are counted, no
+  longer listed one by one.
+- **RestedXP: more commands**: `.acceptmultiple`, `.daily` and
+  `.turninmultiple`/`.dailyturnin` with several quests become one goal per
+  quest marked `either` (any one of a quest's variants is enough);
+  `.convertquest` gives Hyjal's Horde characters their own quest ids instead of
+  leaving those goals out; `.istrained` is `when !knows`, `.bronzetube` a check
+  for the Bronze Tube, `.blastedLands` the five Blasted Lands items to collect,
+  `.xpto60` a task, `.countdown` a `wait`; `.pin`, `.showwhiledead` and
+  `.clicknext` are left out quietly.
+
 - **RestedXP: imported guides (SavedVariables)**: guides imported in the game —
   bought ones come that way — never exist as `.lua` files: RestedXP keeps them
   packed in the account's `WTF/Account/<account>/SavedVariables/RXPGuides.lua`.

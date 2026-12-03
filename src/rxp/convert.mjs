@@ -14,10 +14,23 @@ const IGNORED = new Set([
 	"target", "mob", "unitscan", "itemcount", "macro",
 	"skipgossip", "skipgossipid", "disablecheckbox", "is", "item", "addquestitem",
 	"itemStat", "zone", "link", "line", "solo", "enabledungeon",
+	// A map pin without an arrow; a deathskip step's "done once alive again" (Polestar's
+	// `die` ends there anyway); a button that opens another guide; a guide's quest-id swap
+	// (read before the steps, `conversions` in convertGuide).
+	"pin", "showwhiledead", "clicknext", "convertquest",
 ]);
-const TASKS = new Set(["hs", "home", "fp", "fly", "deathskip", "abandon", "destroy", "cast", "equip", "bankdeposit", "bankwithdraw", "stable"]);
+// `.xpto60`: done once the XP held plus the XP of the quests ready to hand in reach level
+// 60, which Polestar cannot count: the player ticks it.
+const XPTO = ["xpto60", "xpto60hc", "xpto60alliance", "xpto60horde"];
+const TASKS = new Set(["hs", "home", "fp", "fly", "deathskip", "abandon", "destroy", "cast", "equip", "bankdeposit", "bankwithdraw", "stable", ...XPTO]);
 // What RXP shows for a task command written without text.
-const TASK_TEXT = { stable: "Stable your pet" };
+const TASK_TEXT = { stable: "Stable your pet", ...Object.fromEntries(XPTO.map((n) => [n, "Get enough XP to reach level 60"])) };
+// `.blastedLands`: the items the five Blasted Lands collection quests take together
+// (RXP counts down for the quests already handed in; Polestar cannot, so the full set).
+const BLASTED_LANDS = [[8396, 14], [8394, 11], [8392, 6], [8393, 6], [8391, 5]];
+// RXP's commands that accept (`.daily`, `.acceptmultiple`) or hand in (`.dailyturnin`,
+// `.turninmultiple`) several quests: one `.accept` / `.dailyturnin` line each.
+const MULTI = { daily: "accept", acceptmultiple: "accept", dailyturnin: "dailyturnin", turninmultiple: "dailyturnin" };
 // What a line says in English: a translated guide (locale.mjs) keeps it in `en`, so
 // every decision on words reads the English and only the shown text is translated.
 const enText = (l) => (l.en ?? l.text) || "";
@@ -253,6 +266,10 @@ export function friendlyKillText(obj, quest, faction, l, data) {
 // Tags RXP reads per character when they carry their own `<<`.
 const COND_TAGS = new Set(["completewith", "label", "optional"]);
 
+// A condition word RXP does not know is false there too (a typo, `fRogue`, hides its step in
+// RXP as here); a level is read as met. Neither needs a look.
+const countWord = (report, u) => report.count(/^!?\d+$/.test(u) ? "level in a condition (read as met)" : "condition word RXP does not know (false, as in RXP)");
+
 function buildStep(step, stepNo, data, ctx) {
 	const { report } = ctx;
 	// `#completewith X << Warrior`: the tag holds for Warriors only. The step splits
@@ -277,10 +294,9 @@ function buildStep(step, stepNo, data, ctx) {
 		}
 	}
 	const cond = parseCondition(step.cond, ctx.scope);
-	cond.unknown.forEach((u) => report.note(ctx.name, stepNo, `unknown condition word "${u}"`, step.cond));
+	cond.unknown.forEach((u) => countWord(report, u));
 	if (cond.never) {
 		report.count(cond.anywhere ? "step: for characters the guide is not for (dropped)" : "step: condition true for nobody (dropped)");
-		if (!cond.anywhere) report.note(ctx.name, stepNo, "step dropped: its condition is true for nobody", step.cond);
 		return null;
 	}
 	const labelled = step.tags.some((t) => t.name === "label");
@@ -289,8 +305,7 @@ function buildStep(step, stepNo, data, ctx) {
 		return cond.groups.flatMap((only) => buildOne(step, stepNo, data, ctx, { ...cond, only }) || []);
 	}
 	if (cond.inexact) {
-		report.count("inexact condition");
-		report.note(ctx.name, stepNo, "inexact condition (step shown to a few more characters)", step.cond);
+		report.count("inexact condition (step shown to a few more characters)");
 	}
 	return buildOne(step, stepNo, data, ctx, cond);
 }
@@ -306,7 +321,7 @@ function buildOne(step, stepNo, data, ctx, cond) {
 	for (const l of step.lines) {
 		if (l.cond) {
 			const lc = parseCondition(l.cond, ctx.scope);
-			lc.unknown.forEach((u) => report.note(ctx.name, stepNo, `unknown condition word "${u}"`, l.cond));
+			lc.unknown.forEach((u) => countWord(report, u));
 			if (lc.never) {
 				if (isGoalCmd(l)) droppedCmd++;
 				report.count(lc.anywhere ? "line: for characters the guide is not for (dropped)" : "line: condition true for nobody (dropped)");
@@ -426,11 +441,11 @@ function buildOne(step, stepNo, data, ctx, cond) {
 			if (here(i)) { const g = parseGoto(c.args, data, ctx); if (g) return g; }
 		}
 		for (let i = lineIdx - 1; i >= 0; i--) if (here(i)) { const g = parseGoto(step.lines[i].args, data, ctx); if (g) return g; }
-		// Last resort: the step's first place. A guess, so the report lists it.
+		// Last resort: the step's first place, else the guide's last: where RXP's arrow points too.
 		const first = gotos.find((g) => g.uiMap);
-		if (first) report.note(ctx.name, stepNo, "place of an unknown quest taken from the step's first .goto (check)", step.lines[lineIdx].args);
+		if (first) report.count("place of a goal taken from the step's first .goto");
 		if (dungeonWork) return first || null;
-		if (!first && prevPlace) report.note(ctx.name, stepNo, "place taken from the guide's last .goto before this step (check)", step.lines[lineIdx].args);
+		if (!first && prevPlace) report.count("place of a goal taken from the guide's last .goto before the step");
 		return first || prevPlace || null;
 	};
 	// The item a `.collect` or `.use` before the line in this step names, or null.
@@ -481,8 +496,25 @@ function buildOne(step, stepNo, data, ctx, cond) {
 		for (const mine of groupsOf(lineCond)) addFor(goal, mine);
 	};
 	const addFor = (goal, mine) => {
-		const quest = goal.quest != null ? data.quests[goal.quest] : null;
+		let quest = goal.quest != null ? data.quests[goal.quest] : null;
 		const races = mine.race || cond.only.race || (ctx.races.length ? ctx.races : null);
+		{
+			// The guide's `.convertquest`: the other side's id, where the data opens that one to them.
+			const sides = mine.faction || cond.only.faction;
+			const side = ctx.faction || (sides && sides.length === 1 ? sides[0] : null);
+			const dst = quest && ctx.conversions.get(goal.quest), other = dst && data.quests[dst];
+			const sameObjective = (g) => g.oi == null || ((quest.objectives || [])[g.oi - 1] || {}).text === ((other.objectives || [])[g.oi - 1] || {}).text;
+			if (other && !questOpenTo(data, quest, side, races) && questOpenTo(data, other, side, races) && sameObjective(goal)) {
+				goal = { ...goal, quest: dst };
+				if (goal.kind === "kill" || goal.kind === "collect" || goal.kind === "interact" || goal.kind === "talk") {
+					const o = (other.objectives || [])[goal.oi - 1];
+					if (o && o.id != null && o.type === goal.kind.replace("collect", "item").replace("interact", "object")) goal[goal.kind === "collect" ? "item" : goal.kind === "interact" ? "object" : "npc"] = o.id;
+				}
+				if (goal.kind === "accept") { ctx.seen.add(dst); ctx.ownSeen.add(dst); ctx.accepted.add(dst); }
+				quest = other;
+				report.count(`.convertquest: ${goal.kind} on the other side's quest id`);
+			}
+		}
 		if (goal.kind !== "accept" && ctx.races.length && mine.race && !mine.race.some((r) => ctx.races.includes(r))) { report.count("goal for races the guide is not for (dropped)"); return; }
 		// A guide for both sides: the faction of the step or the line, when it names one.
 		const sides = mine.faction || cond.only.faction;
@@ -490,7 +522,6 @@ function buildOne(step, stepNo, data, ctx, cond) {
 		if (quest && !questOpenTo(data, quest, faction, races)) {
 			closed++;
 			report.count("goal for a quest the data closes to these races (dropped)");
-			report.note(ctx.name, stepNo, `quest ${goal.quest} (${quest.title}) is not open to ${ctx.faction || "these"} races in the data; ${goal.kind} left out`);
 			return;
 		}
 		// A quest whose prerequisites this guide does not take before: the game may
@@ -586,7 +617,9 @@ function buildOne(step, stepNo, data, ctx, cond) {
 				report.note(ctx.name, stepNo, `quest ${lineQuestId} unknown to the data; quoted by name`, l.text);
 			}
 			// A daily hand-in never enters the log: handed in straight from the giver's window.
-			if (l.name === "dailyturnin" && goals.length > goalsBefore) goals[goals.length - 1].direct = true;
+			// Not one the chain accepts before (`.daily`), nor one of several: those are in the log.
+			if (l.name === "dailyturnin" && goals.length > goalsBefore && !l.multi && !ctx.seen.has(lineQuestId)) goals[goals.length - 1].direct = true;
+			if (l.multi && goals.length > goalsBefore) { for (const g of goals.slice(goalsBefore)) g.either = true; formatNeeds = Math.max(formatNeeds, 11); }
 			const said = plain(l.text).replace(/^(accept|turn in)\s+/i, "");
 			if (goals.length > goalsBefore) goalTitle.set(goals[goals.length - 1], said);
 			if (!title) { title = said; titleGoal = goals[goals.length - 1]; }
@@ -605,7 +638,13 @@ function buildOne(step, stepNo, data, ctx, cond) {
 			else if (hit && hit.obj.type === "item") add({ kind: "collect", item: hit.obj.id, quest: Number(m[1]), oi: hit.index }, l.cond);
 			else if (hit && hit.obj.type === "object") add({ kind: "interact", object: hit.obj.id, quest: Number(m[1]), oi: hit.index }, l.cond);
 			else if (hit && hit.obj.type === "talk") add({ kind: "talk", npc: hit.obj.id, quest: Number(m[1]), oi: hit.index }, l.cond);
-			else { add({ kind: "complete", quest: Number(m[1]) }, l.cond); report.count("objective not matched by name; whole quest used"); report.note(ctx.name, stepNo, "objective not matched by name; whole quest used", `${l.args} ${l.comment || ""}`); }
+			else {
+				// An objective no goal names (an area to explore, an escort, an event) or one the
+				// data lists otherwise: the quest's `complete`, which lists its objective lines.
+				const own = (quest.objectives || [])[Number(m[2]) - 1];
+				add({ kind: "complete", quest: Number(m[1]) }, l.cond);
+				report.count(own && own.type === "event" ? "objective that is an event (explore, escort) -> complete" : !(quest.objectives || []).length ? "objective of a quest the data lists none for -> complete" : "objective not matched by name -> complete");
+			}
 		} else if (n === "collect") {
 			const [item, count, qid] = l.args.split(",").map((s) => s.trim());
 			const itemId = Number(item);
@@ -621,7 +660,7 @@ function buildOne(step, stepNo, data, ctx, cond) {
 					const base = npc && baseItemSoldBy(data, itemId, npc.id);
 					if (base) report.count("buy of a made item -> buy of the item it is made from");
 					add({ kind: "buy", item: base || itemId, itemName: base ? undefined : itemName, count: count || 1, npc: npc ? npc.id : undefined }, l.cond);
-					if (!npc) report.note(ctx.name, stepNo, "vendor not resolved; `nearest` used", l.comment || "");
+					if (!npc) report.count("buy: vendor not resolved -> nearest");
 				}
 			} else if (qid && data.quests[Number(qid)]) {
 				const hit = resolveObjective(data.quests[Number(qid)], "", itemId, { strictItem: true });
@@ -655,7 +694,7 @@ function buildOne(step, stepNo, data, ctx, cond) {
 				report.count(".vendor <id> with a buy text -> buy");
 			} else {
 				add({ kind: "vendor", npc: npc ? npc.id : undefined, comment: npc ? undefined : text || undefined }, l.cond);
-				if (!npc) report.note(ctx.name, stepNo, "vendor not resolved; `nearest` used", text);
+				if (!npc) report.count("vendor not resolved -> nearest");
 			}
 		} else if (n === "train" || n === "trainer") {
 			const note = plain(l.text), said = plain(enText(l));
@@ -715,7 +754,7 @@ function buildOne(step, stepNo, data, ctx, cond) {
 				}
 				if (rest.length) {
 					add({ kind: "train", class: true, comment: note || undefined }, ownClasses && rest.length < CLASSES.length ? rest.join("/") : null);
-					report.note(ctx.name, stepNo, "trainer not resolved; `train class` used", note);
+					report.count("class trainer not named -> train class (the nearest)");
 				}
 			}
 		} else if (n === "use") {
@@ -913,6 +952,23 @@ function buildOne(step, stepNo, data, ctx, cond) {
 		} else if (n === "goto" || n === "waypoint") {
 			if (!completewith) addTip(l);
 			// handled below
+		} else if (n === "istrained") {
+			// RXP skips the step once any of the spells is known: shown while none is.
+			const ids = String(l.args).split(",").map((x) => Number(x.trim())).filter((x) => x > 0);
+			if (l.cond || !ids.length) report.count(".istrained on a class line or without ids (ignored)");
+			else { for (const id of ids) whens.push(`!knows ${id}`); formatNeeds = Math.max(formatNeeds, 5); report.count(".istrained -> when !knows"); }
+		} else if (n === "bronzetube") {
+			// Done once the bags hold a Bronze Tube, or at once after the quest that takes it (174)
+			// is handed in: shown while neither holds. The reversed form has no Polestar form.
+			if (l.cond || String(l.args || "").trim()) report.count(".bronzetube reversed or on a class line (ignored)");
+			else { whens.push("!has 4371", "!turnedin 174"); report.count(".bronzetube -> when !has, !turnedin"); }
+		} else if (n === "blastedLands") {
+			for (const [item, count] of BLASTED_LANDS) add({ kind: "collect", item, count }, l.cond);
+			report.count(".blastedLands -> collect the five items");
+		} else if (n === "countdown") {
+			const seconds = Math.round(Number(String(l.args || "").split(",")[0]));
+			if (!(seconds >= 1 && seconds <= 3600)) report.count(".countdown out of range (ignored)");
+			else { add({ kind: "wait", seconds, text: plain(l.text) || undefined }, l.cond); report.count(".countdown -> wait"); }
 		} else if (IGNORED.has(n)) {
 			report.count(`.${n} (ignored)`);
 		} else {
@@ -1127,7 +1183,7 @@ function buildOne(step, stepNo, data, ctx, cond) {
 	if (!usedMaps.length && mapId && goals.some((g) => ["accept", "turnin", "vendor", "train", "buy", "complete"].includes(g.kind))) usedMaps.push(mapId);
 	// Accepts in a step with `when` may not happen: their quests' later goals wait
 	// for the quest, like those of quests taken in an earlier guide.
-	for (const g of goals) if (g.kind === "accept") (whens.length || g.optional || ctx.loose.has(g.quest) ? ctx.maybeTaken : ctx.surelyTaken).add(g.quest);
+	for (const g of goals) if (g.kind === "accept") (whens.length || g.optional || g.either || ctx.loose.has(g.quest) ? ctx.maybeTaken : ctx.surelyTaken).add(g.quest);
 	// An abandon applies only while the quest is in the log, as in RXP: a step that
 	// drops a quest the character never had, or took again later, would hold the
 	// route (Polestar 0.3.0 loops on it).
@@ -1237,6 +1293,22 @@ function buildOne(step, stepNo, data, ctx, cond) {
 // A guide whose name gives no levels (dungeon quest guides): from the level at
 // which every quest it takes can be taken to the highest quest. It is run once,
 // with all its quests at hand, not levelled through.
+// A guide with each multi-quest accept or hand-in as one line per quest (MULTI), the
+// line's text on the first only: the others take their title from the data.
+function expandMulti(parsed, report) {
+	if (!parsed.steps.some((s) => s.lines.some((l) => l.kind === "cmd" && MULTI[l.name]))) return parsed;
+	const steps = parsed.steps.map((s) => ({ ...s, lines: s.lines.flatMap((l) => {
+		if (l.kind !== "cmd" || !MULTI[l.name]) return [l];
+		const ids = String(l.args).split(",").map((x) => x.trim()).filter((x) => /^\d+$/.test(x));
+		if (!ids.length) return [l];
+		if (ids.length > 1 || l.name !== MULTI[l.name]) report.count(`.${l.name} -> ${MULTI[l.name] === "accept" ? "accept" : "turnin"} each quest`);
+		// Several quests: RXP takes or hands in whichever the character is offered or has (one
+		// quest's variants by giver): Polestar's `either`, done with any one of them.
+		return ids.map((id, i) => ({ ...l, name: MULTI[l.name], args: id, text: i ? null : l.text, multi: ids.length > 1 || undefined, ...(l.en !== undefined ? { en: i ? null : l.en } : {}) }));
+	}) }));
+	return { ...parsed, steps };
+}
+
 function levelsOf(quests, data) {
 	let lo = 0, hi = 0;
 	for (const id of quests) {
@@ -1271,6 +1343,7 @@ export function headerRaces(races, faction) {
 
 export function convertGuide(parsed, data, opts) {
 	const { report, slug, packId } = opts;
+	parsed = expandMulti(parsed, report);
 	if (parsed.header.runIn) report.count("line run into `Forever` (Foreverstep): read as the step", parsed.header.runIn);
 	// RXP's `#displayname` is the name it shows (the name itself can be an internal key).
 	// One with a condition ("<< Paladin") names it for some characters only: not the title.
@@ -1303,6 +1376,14 @@ export function convertGuide(parsed, data, opts) {
 	// What the guide is for: inside it a condition counts as exact when it is a product there.
 	const scope = { class: hc.class || null, race: races.length ? races : null, faction: hc.faction || null };
 	const ctx = { report, name: parsed.header.name || slug, titles, accepted, ownSeen: new Set(), seen: new Set(before), spells: opts.spells || spellNames([parsed]), spellName: opts.spellName || null, faction, races, scope, classes: hc.class || [], loose: new Set(), maybeTaken: new Set(), surelyTaken: new Set(), lastPlace: null, path: [], pendingNotes: [], bind: null, drop: dropTags(opts.selfFound), levelXp: opts.levelXp || (() => null) };
+	// `.convertquest A,B`: in this guide RXP reads quest A as B (the same quest under the other
+	// side's id). A goal on A the data closes to its characters takes B when B is open to them.
+	ctx.conversions = new Map();
+	for (const s of parsed.steps) for (const l of s.lines) {
+		if (l.kind !== "cmd" || l.name !== "convertquest") continue;
+		const [src, dst] = String(l.args).split(",").map((x) => Number(x.trim()));
+		if (src > 0 && dst > 0) ctx.conversions.set(src, dst);
+	}
 	// A label no step of the guide defines: RXP never ends that step beside the route.
 	ctx.labels = new Set(parsed.steps.flatMap((s) => s.tags.filter((t) => t.name === "label").map((t) => labelOf(t.args))));
 	const steps = [];

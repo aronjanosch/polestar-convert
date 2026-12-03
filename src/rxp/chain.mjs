@@ -147,7 +147,8 @@ export function planChain(guides, report, shown = () => true) {
 			if (pi >= 0 && !picked.has(parts[pi])) picked.set(parts[pi], li * 100 + pi);
 		}
 		for (const l of lines) for (const p of l.parts) {
-			if (!byName.has(p.name)) report.note(g.header.name, 0, `next guide "${p.opt}" is not in this run (left out)`, l.raw);
+			// A route the player left out (`--routes`), or a guide RXP lists but does not ship.
+			if (!byName.has(p.name)) report.count("next guide not in this run (left out)");
 		}
 		// In the order the lines name them: the first is the author's default.
 		next.set(g, [...picked].sort((x, y) => x[1] - y[1]).map(([o]) => o));

@@ -86,7 +86,9 @@ no dependency, `src/rxp/saved.mjs`):
 
 - Quest objectives are matched **by name**: RXP and Polestar number a quest's
   objectives differently. When no name fits, RXP's number, if the data has that
-  objective, else the whole quest.
+  objective, else the whole quest. An objective no goal can name (an area to
+  explore, an escort, an event) is the quest's `complete`, which lists the
+  quest log's lines.
 - **Trainers:** a `.train`/`.trainer` line goes to a trainer of the line's class,
   chosen by role and by the `.target` beside the line (not the Warrior trainer
   for a Shaman). One `.trainer` beside a `.target` per class trains each class
@@ -141,7 +143,25 @@ no dependency, `src/rxp/saved.mjs`):
   a zone reads as `when !zone`. A top area Polestar knows no zone for (Deeprun
   Tram) and flag 2 stay out.
 - `.stable`, `.equip`, `.deathskip` and the bank commands have no Polestar goal:
-  tasks to tick, with RXP's text.
+  tasks to tick, with RXP's text. So is `.xpto60` (enough XP held, with the
+  quests ready to hand in, for level 60), which Polestar cannot count.
+- `.acceptmultiple`/`.daily` and `.turninmultiple`/`.dailyturnin` with several
+  quests take or hand in whichever the character is offered or has (one
+  quest's variants by giver): an `accept`/`turnin` per quest, each `either`
+  (pack format 11); one left alone in its step is a plain goal. A one-quest
+  `.daily` is an `accept`; a one-quest `.dailyturnin` is `turnin … direct`
+  unless the chain accepts the quest before.
+- `.convertquest A,B` (the guide reads quest A as B): a goal on A that the data
+  closes to its characters takes B where the data opens B to them (Hyjal's
+  Horde ids).
+- `.istrained <spell>,…` (RXP skips the step once one is known) is
+  `when !knows <spell>` for each. `.bronzetube` (done once the bags hold a
+  Bronze Tube or quest 174 is handed in) is `when !has 4371` and
+  `when !turnedin 174`. `.blastedLands` collects the five Blasted Lands
+  quest items, the counts all five quests take. `.countdown N` is `wait N`.
+- `.pin` (a map pin without an arrow), `.showwhiledead` (a deathskip step's
+  "until alive again", which Polestar's deathskip already is) and `.clicknext`
+  (a button that opens another guide) are left out.
 - An ordinary step with instructions (`>>` text and no `.goto`, as inside a
   dungeon, or `+` note lines) becomes a `task` step to tick (carrying its
   `.goto` spot when `+` notes have one), instead of being dropped or left
@@ -259,6 +279,10 @@ comes from a catalog of RXP's text-only steps, some read by hand:
 - `.bankdeposit`/`.bankwithdraw` stay tasks: RXP checks the bank, which
   Polestar cannot see. `.isQuestAvailable a,b` (any of them) is left out:
   Polestar's `when available` takes one quest.
+- `.blastedLands` asks for every item the five quests take: RXP counts down
+  for the quests already handed in, Polestar cannot.
+- `.acceptmultiple` steps accept every variant Polestar offers: the compiler
+  warns that the variants close one another, which `either` already handles.
 - After a `.abandon`, Polestar 0.3.0 sends the route back to that quest's work
   done before it. Skip the step. Fixed in Polestar by
   "Abandon: the quest work before it stays done" (proposed upstream).
