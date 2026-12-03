@@ -589,3 +589,45 @@ test("an auction-house buy targeting an auctioneer or banker becomes collect, no
 	assert.doesNotMatch(out, /^  buy /m, out);
 	assert.match(out, /^  collect 30 x10/m, out);
 });
+
+// Quests 11 and 12 (one quest's variants by giver), 21 (Alliance only) and 22 (its Horde id).
+function questData() {
+	const d = fakeData();
+	const q = (id, races) => ({ id, title: "Q" + id, races, start: { npc: [4] }, end: { npc: [4] }, objectives: [{ type: "item", id: 10, count: 1 }] });
+	d.races = { Human: { Alliance: { bit: 1 } }, Orc: { Horde: { bit: 2 } } };
+	Object.assign(d.quests, { 11: q(11), 12: q(12), 21: q(21, 1), 22: q(22, 2) });
+	return d;
+}
+const convertWith = (d, body, report = new Report()) => ({ report, text: String(convertGuide(parseGuide("#name T\n" + body), d, { report, slug: "t", packId: "chk" }).text) });
+const linesOf = (text, re) => text.split("\n").map((l) => l.trim()).filter((l) => re.test(l));
+
+test("an accept or hand-in of several quests takes whichever the character has: each is `either`", () => {
+	const { text } = convertWith(questData(), "step\n    .acceptmultiple 11,12 >> Accept the hunt\nstep\n    .turninmultiple 11,12 >> Hand in the hunt\n");
+	assert.deepEqual(linesOf(text, /^accept\b/), ["accept 11 either", "accept 12 either"]);
+	assert.ok(linesOf(text, /^turnin\b/).every((l) => !/\bdirect\b/.test(l)));
+	// A daily of one quest is an accept.
+	assert.deepEqual(linesOf(convertWith(questData(), "step\n    .daily 11 >> Accept it\n").text, /^accept\b/), ["accept 11"]);
+});
+
+test("a guide's .convertquest gives a goal the other side's id where the data closes the first to them", () => {
+	const body = "step << Horde\n    .convertquest 21,22\nstep << Horde\n    .accept 21 >> Accept it\nstep << Alliance\n    .accept 21 >> Accept it\n";
+	const { text, report } = convertWith(questData(), body);
+	assert.deepEqual(linesOf(text, /^accept\b/), ["accept 22", "accept 21"]);
+	assert.equal(report.items.length, 0);
+});
+
+test("RXP's skip checks without a goal of their own: .istrained, .bronzetube; .xpto60 is a task, .pin and .showwhiledead go", () => {
+	const { text, report } = convertWith(fakeData(), [
+		"step", "    .istrained 100,200", "    .bronzetube", "    .pin Somewhere,1,2", "    .train 1,1 >> Train Thrown", "    .target Bixi",
+		"step", "    .showwhiledead", "    .xpto60 >> Grind until the quests you carry take you to 60",
+	].join("\n") + "\n");
+	assert.deepEqual(linesOf(text, /^(when|task)\b/), ["when !knows 100", "when !knows 200", "when !has 4371", "when !turnedin 174", 'task "Grind until the quests you carry take you to 60"']);
+	assert.equal(report.items.length, 0);
+});
+
+test("a condition word RXP does not know hides the step as in RXP, counted, not listed to look at", () => {
+	const { text, report } = convertWith(fakeData(), "step << fRogue\n    .train 1,1 >> Train Thrown\n    .target Bixi\n");
+	assert.doesNotMatch(text, /train 1/);
+	assert.equal(report.items.length, 0);
+	assert.equal(report.counts.get("condition word RXP does not know (false, as in RXP)"), 1);
+});
