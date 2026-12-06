@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseGuide } from "../src/rxp/parse.mjs";
-import { skillWhen, spellNames, moneyWhen, cooldownWhen, convertGuide, friendlyKillText, headerRaces, guideShown } from "../src/rxp/convert.mjs";
+import { skillWhen, questcountWhens, spellNames, moneyWhen, cooldownWhen, convertGuide, friendlyKillText, headerRaces, guideShown } from "../src/rxp/convert.mjs";
 import { goalText, Report } from "../src/ir.mjs";
 import { innNamed } from "../src/data.mjs";
 import { alignFile, pairLanguage } from "../src/rxp/locale.mjs";
@@ -630,4 +630,45 @@ test("a condition word RXP does not know hides the step as in RXP, counted, not 
 	assert.doesNotMatch(text, /train 1/);
 	assert.equal(report.items.length, 0);
 	assert.equal(report.counts.get("condition word RXP does not know (false, as in RXP)"), 1);
+});
+
+test("RXP's .questcount becomes a when onquest, or !onquest and !turnedin when reversed", () => {
+	assert.deepEqual(questcountWhens("1,12"), { whens: ["onquest 12"], exact: false });
+	assert.deepEqual(questcountWhens("1*,12,13"), { whens: ["onquest 12,13"], exact: true });
+	assert.deepEqual(questcountWhens("<1,12,13"), { whens: ["!onquest 12,13", "!turnedin 12", "!turnedin 13"], exact: true });
+	assert.deepEqual(questcountWhens("<1*,12"), { whens: ["!onquest 12"], exact: true });
+	assert.equal(questcountWhens("2,12,13"), null);
+	assert.equal(questcountWhens("1"), null);
+});
+
+test("RXP's .skipto options are a step each; the step after a ticked one jumps to its label", () => {
+	const body = [
+		"step", "    .accept 11 >> Accept A",
+		"step", "    +Go east.", "    .skipto step,East", "    +Go west.", "    .skipto step,West",
+		"step", "    .accept 12 >> Accept B",
+		"step", "    #label East", "    .turnin 11 >> Turn in A",
+		"step", "    #label West", "    .turnin 12 >> Turn in B",
+	].join("\n") + "\n";
+	const { text, report } = convertWith(questData(), body);
+	const steps = text.split("\n\n").filter((s) => s.startsWith("step"));
+	assert.equal(steps.length, 6, text);
+	assert.match(steps[1], /label (\S+)\n  task "Go east\."/);
+	assert.match(steps[2], /skipto East when done jump-2-1\n  task "Go west\."/);
+	assert.match(steps[3], /skipto West when done jump-2-2\n  accept 12/);
+	assert.equal(report.items.length, 0);
+	assert.equal(report.counts.get(".skipto options -> a step per option, tick one and skip the others"), 2);
+});
+
+test("RXP's .skipto after a goal jumps once the step is done; a backward one or one to another guide is dropped", () => {
+	const body = [
+		"step", "    #label Start", "    .accept 11 >> Accept A", "    .skipto step,End",
+		"step", "    .accept 12 >> Accept B", "    .skipto step,Start",
+		"step", "    .turnin 12 >> Turn in B", "    .skipto guide,Other",
+		"step", "    #label End", "    .turnin 11 >> Turn in A",
+	].join("\n") + "\n";
+	const { text, report } = convertWith(questData(), body);
+	assert.deepEqual(linesOf(text, /^(skipto|label)\b/), ["label Start", "skipto End when done Start", "label End"]);
+	assert.equal(report.counts.get(".skipto backward or to a label no later step has (dropped)"), 1);
+	assert.equal(report.counts.get(".skipto guide (dropped)"), 1);
+	assert.equal(report.items.length, 0);
 });
