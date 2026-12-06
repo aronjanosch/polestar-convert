@@ -159,6 +159,17 @@ no dependency, `src/rxp/saved.mjs`):
   Bronze Tube or quest 174 is handed in) is `when !has 4371` and
   `when !turnedin 174`. `.blastedLands` collects the five Blasted Lands
   quest items, the counts all five quests take. `.countdown N` is `wait N`.
+- `.questcount 1,<quest>,…` (RXP skips the step unless one of the quests is in
+  the log or handed in) is `when onquest <quests>`; `1*` (in the log only) is
+  exact. The reversed `<1` (none of them) is `when !onquest` and a
+  `when !turnedin` each. Other counts are left out, counted.
+- `.skipto step,<label>` acts on the line before it. After a `+` note line it
+  makes a menu: each such option becomes a step of its own with a task to tick,
+  the step's own work (if any) first. After any other line it jumps once the
+  step is done. RXP jumps once the option is ticked or the work done, so the
+  step after it carries `skipto <label> when done <this step>` (pack format 5).
+  Jumps backward or to a label no later step has, `.skipto guide,…` and
+  `.skipto` on a step done along the way are left out, counted.
 - `.pin` (a map pin without an arrow), `.showwhiledead` (a deathskip step's
   "until alive again", which Polestar's deathskip already is) and `.clicknext`
   (a button that opens another guide) are left out.
@@ -273,6 +284,11 @@ comes from a catalog of RXP's text-only steps, some read by hand:
 - `#requires X` is not carried over: RXP holds the step while X is
   still shown beside the route; Polestar's `when done X` would pass it by
   instead, and drop it whenever X was skipped.
+- A `.skipto` menu is a run of steps: the player ticks the option they want
+  and skips the others by hand. RXP's `.skipto` beside other goals jumps as
+  soon as its own line is done; Polestar jumps once the whole step is.
+- `.questcount 1,<quest>` without `*` also holds in RXP once the quest is
+  handed in; Polestar's `when` has no "or", so the step reads `onquest`.
 - A tag with its own condition on a step that also carries an unconditioned
   `#label` is read for every character, so the label is not written
   twice.

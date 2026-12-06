@@ -4,6 +4,13 @@
 
 For Polestar 0.4.1: the page's compiler and data are Polestar 0.4.1's.
 
+- **RestedXP: menus and jumps (`.skipto`), `.questcount`**: a step that offers
+  options to pick between (each with where it jumps) becomes one step per
+  option to tick, and the guide jumps to the option's place once it is ticked;
+  a jump after a step's work happens once the step is done. `.questcount`
+  (shown only while a quest is in the log) becomes a `when onquest`. Newer
+  RestedXP guides (Blackmaw Hold) use both; they were listed as unknown.
+
 - **RestedXP: no more "needs a look" for what the converter handles**: the
   report's list of lines to look at now holds only what is really unknown (a
   command or quest the converter does not know). Steps RXP itself hides (a

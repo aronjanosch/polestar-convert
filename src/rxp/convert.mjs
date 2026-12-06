@@ -198,6 +198,21 @@ export function spellNames(guides) {
 	return names;
 }
 
+// RXP's `.questcount <N>,<quest>,...` skips the step while fewer than N of the quests are in
+// the log or handed in (`<N`: while N or more are; `N*`: in the log only). Polestar's `when`
+// takes "any of them in the log" (`onquest a,b`) and "none of them in the log or handed in"
+// (`!onquest`, a `!turnedin` each); "in the log or handed in" has no form, so it reads
+// `onquest` (exact: false). null for counts other than "at least one" or "none".
+export function questcountWhens(args) {
+	const [count, ...rest] = String(args || "").split(",").map((x) => x.trim());
+	const m = /^([<>]?)\s*(\d+)(\*?)$/.exec(count || "");
+	const ids = rest.map(Number).filter((x) => x > 0);
+	if (!m || !ids.length || ids.length !== rest.length || Number(m[2]) !== 1) return null;
+	const logOnly = m[3] === "*";
+	if (m[1] === "<") return { whens: [`!onquest ${ids.join(",")}`, ...(logOnly ? [] : ids.map((id) => `!turnedin ${id}`))], exact: true };
+	return { whens: [`onquest ${ids.join(",")}`], exact: logOnly };
+}
+
 // RXP's `.skill <profession>,<N>,1` skips the step from rank N on (`<N`: below N): the
 // step is Polestar's `when !skill <Profession> N` (`when skill`). Riding is no profession
 // in Polestar. null when the line is not that form.
@@ -488,6 +503,10 @@ function buildOne(step, stepNo, data, ctx, cond) {
 	let groupForSome = false;
 	let enterZone = null;
 	let info = false;
+	// `.skipto`: the options a player picks between, each with where it jumps, and the jump
+	// once the step's work is done (see the menus in convertGuide).
+	const options = [];
+	let jumpWhenDone = null;
 	// The `only` of each disjoint product a line's condition is, those the step reaches.
 	const groupsOf = (lineCond) => parseCondition(lineCond, ctx.scope).groups.filter((g) => onlyMeet(g, cond.only));
 	let negLine = false;
@@ -969,6 +988,20 @@ function buildOne(step, stepNo, data, ctx, cond) {
 			const seconds = Math.round(Number(String(l.args || "").split(",")[0]));
 			if (!(seconds >= 1 && seconds <= 3600)) report.count(".countdown out of range (ignored)");
 			else { add({ kind: "wait", seconds, text: plain(l.text) || undefined }, l.cond); report.count(".countdown -> wait"); }
+		} else if (n === "questcount") {
+			const w = questcountWhens(l.args);
+			if (l.cond || !w) report.count(".questcount on a class line or not expressible (ignored)");
+			else { whens.push(...w.whens); report.count(w.exact ? ".questcount -> when onquest/turnedin" : ".questcount (in the log or handed in) -> when onquest"); }
+		} else if (n === "skipto") {
+			// `.skipto step,<label>` acts on the line before it: a `+` line is an option the player
+			// picks (the jump once it is ticked), any other line the step's work (once it is done).
+			const [kind, target] = String(l.args || "").split(",").map((x) => x.trim());
+			const prev = step.lines[li - 1];
+			if (kind !== "step" || !labelOf(target)) report.count(`.skipto ${kind || "without a target"} (dropped)`);
+			else if (prev && prev.kind === "note" && !prev.cond && plain(prev.text) && notes.at(-1) === bare(plain(prev.text))) {
+				options.push({ text: notes.pop(), target: labelOf(target) });
+			} else if (prev && prev.kind === "cmd") jumpWhenDone = labelOf(target);
+			else report.count(".skipto after a line that is no option or work (dropped)");
 		} else if (IGNORED.has(n)) {
 			report.count(`.${n} (ignored)`);
 		} else {
@@ -1065,6 +1098,11 @@ function buildOne(step, stepNo, data, ctx, cond) {
 			formatNeeds = 5;
 		}
 	}
+	// The options of a `.skipto` menu: a task each, a step each in convertGuide.
+	if (options.length && !completewith) {
+		for (const o of options) goals.push({ kind: "task", text: o.text, only: "", _option: o.target });
+		formatNeeds = Math.max(formatNeeds, 5);
+	} else if (options.length) report.count(".skipto option on a step done along the way (dropped)", options.length);
 	// An ordinary step with instructions (`+` notes, or `>>` text with no `.goto`, as
 	// inside a dungeon) holds as a `task` to tick: without one, Polestar would pass it
 	// unseen or the converter would drop it.
@@ -1229,7 +1267,9 @@ function buildOne(step, stepNo, data, ctx, cond) {
 	const base = {
 		stepNo, title: title || tips[0] || notes[0] || null, only: cond.only, goals, tips: [...eliteTips, ...tips], notes, whens, maps: usedMaps, loop: isLoop ? placeable : [],
 		completesWith: completewith ? (completewith.args.trim() === "next" ? "next" : ctx.labels && !ctx.labels.has(labelOf(completewith.args)) ? "open" : labelOf(completewith.args)) : null, sticky, label: labelDef, format: formatNeeds, allAlong, info: info && !whens.length,
+		jumpTo: completewith ? null : jumpWhenDone,
 	};
+	if (completewith && jumpWhenDone) report.count(".skipto on a step done along the way (dropped)");
 	if (!orphanGoals.length) return [base];
 	// A quest taken up in an earlier file (or left out of this one): its goals go
 	// in their own step that only applies while the quest is in the log.
@@ -1288,6 +1328,28 @@ function buildOne(step, stepNo, data, ctx, cond) {
 	// What waits for this step waits for all of it: the label sits on its last part.
 	out[out.length - 1].label = base.label;
 	return out;
+}
+
+// A step with `.skipto` options (`+Quest in the east` `.skipto step,East`, `+Quest in the
+// west` `.skipto step,West`): RXP jumps to the one the player ticks. One step per option,
+// each a task with its jump; the player ticks the one they want and skips the others. The
+// step's own work (if any) comes first, with its own jump; its label and text go with the
+// first step.
+function splitMenu(b, report) {
+	const opts = b.goals.filter((g) => g._option);
+	if (!opts.length) return [b];
+	const work = b.goals.filter((g) => !g._option);
+	const hasWork = work.some((g) => g.kind !== "note");
+	if (!hasWork && b.jumpTo) report.count(".skipto after a line with no goal beside options (dropped)");
+	report.count(".skipto options -> a step per option, tick one and skip the others", opts.length);
+	const parts = [];
+	if (hasWork) parts.push({ ...b, goals: work });
+	for (const { _option, ...task } of opts) {
+		// Without work of its own, the step's notes go with the first option.
+		const first = !parts.length;
+		parts.push({ ...b, title: task.text, goals: [...(first ? work : []), task], jumpTo: _option, completesWith: null, info: false });
+	}
+	return parts.map((p, i) => (i ? { ...p, label: null, tips: [], notes: [], maps: [], loop: [] } : p));
 }
 
 // A guide whose name gives no levels (dungeon quest guides): from the level at
@@ -1403,9 +1465,25 @@ export function convertGuide(parsed, data, opts) {
 			report.count("label of a dropped step moved to the next step", lost.length);
 			lost = [];
 		}
-		steps.push(...built);
+		// The step's jump once done (`.skipto` after its work) goes with its last part.
+		built.forEach((b, j) => { if (j < built.length - 1) b.jumpTo = null; });
+		steps.push(...built.flatMap((b) => splitMenu(b, report)));
 	});
 	for (const s of steps) if (alias.has(s.completesWith)) s.completesWith = alias.get(s.completesWith);
+	// `.skipto`: RXP jumps once the option is ticked or the work done, so the step after it
+	// jumps when it is done (`skipto <label> when done <this step>`). Forward only.
+	steps.forEach((s, p) => {
+		if (!s.jumpTo) return;
+		const target = alias.get(s.jumpTo) || s.jumpTo;
+		const j = steps.findIndex((t, k) => k > p && t.label === target);
+		if (j < 0) { report.count(".skipto backward or to a label no later step has (dropped)"); return; }
+		if (j === p + 1) { report.count(".skipto to the next step (no jump)"); return; }
+		if (!s.label) s.label = `jump-${s.stepNo}-${p}`;
+		const next = steps[p + 1];
+		next.skipto = [...(next.skipto || []), { label: target, when: `done ${s.label}` }];
+		report.count(".skipto -> skipto on the next step when done");
+	});
+	for (const s of steps) delete s.jumpTo;
 
 	// A step of text alone holds as a task of its own (merging it into later steps read badly).
 	for (const s of steps) if (s.info) s.completesWith = null;
