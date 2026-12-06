@@ -106,3 +106,10 @@ test("in a step only a dungeon's or a group's players see, optional goals hold; 
 	const turnin = run([step({ whens: ['dungeon "Gnomeregan"', "onquest 2924"], goals: [{ kind: "turnin", quest: 2924, optional: true, only: "" }] })]);
 	assert.match(turnin.text, /^  turnin 2924 optional$/m);
 });
+
+test("a profession guide's skills header, two-word names quoted; a use with no quest and no place is anywhere", () => {
+	const r = render({ ...guide([step({ goals: [{ kind: "use", item: 7, only: "" }, { kind: "use", item: 8, quest: 10, oi: 1, only: "" }] })]), category: "Professions", skills: ["First Aid", "Cooking"] }, { report: new Report(), slug: "pro", packId: "mine" });
+	assert.match(r.text, /^skills "First Aid", Cooking$/m);
+	assert.match(r.text, /^  use 7 anywhere$/m);
+	assert.match(r.text, /^  use 8 quest 10\.1$/m);
+});
