@@ -42,9 +42,9 @@ test("zip: files with UTF-8 names and text, read back", () => {
 	assert.deepEqual(unzip(bytes), { "my-guides/pack.json": "{}\n", "my-guides/guides/ä-1.guide": "step\n  accept 1 \"Grüße\"\n" });
 });
 
-test("packJson: a pack.json Polestar accepts, for personal use", () => {
+test("packJson: a pack.json Polestar accepts, for personal use, loaded on demand", () => {
 	assert.equal(packJson({ id: "my-guides", title: "My Guides", author: "Me" }),
-		'{\n\t"id": "my-guides",\n\t"title": "My Guides",\n\t"author": "Me",\n\t"version": "0.1.0",\n\t"license": "Personal use: converted from guides you own"\n}\n');
+		'{\n\t"id": "my-guides",\n\t"title": "My Guides",\n\t"author": "Me",\n\t"version": "0.1.0",\n\t"license": "Personal use: converted from guides you own",\n\t"load": "on-demand"\n}\n');
 	assert.equal(packIdProblem("my-guides"), null);
 	assert.match(packIdProblem("My Guides"), /lowercase/);
 	assert.match(packIdProblem("polestar"), /reserved/);

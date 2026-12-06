@@ -28,7 +28,9 @@ wizard are left out.
 | Events Guides | Miscellaneous | `Events` or Zygor's subfolder |
 
 A chapter keeps its slug (`h-invented-vale-1-4`); any other guide names its
-family and path (`h-dungeons-invented-hollow-quests`).
+family and path (`h-dungeons-invented-hollow-quests`). A profession's leveling
+guide (titled with the profession's name) names it in `skills`, so Polestar's
+guide window shows that skill in place of XP; farming guides do not.
 
 Zygor's guide text is the source; the player sees what Zygor shows. A step
 Zygor shows holds until it is done, ticked or skipped, and Polestar keeps

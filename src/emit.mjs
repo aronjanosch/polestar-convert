@@ -64,6 +64,7 @@ export function render(guide, { report, slug, packId, next }) {
 	if (next.length) out.push(`next ${next.map((n) => `${packId}/${n}`).join(", ")}`);
 	out.push(`category ${guide.category || "Leveling"}`);
 	if (guide.folder) out.push(`folder ${guide.folder}`);
+	if (guide.skills?.length) out.push(`skills ${guide.skills.map((k) => (k.includes(" ") ? JSON.stringify(k) : k)).join(", ")}`);
 	out.push("");
 
 	steps.forEach((s, i) => {

@@ -646,7 +646,7 @@ test("abandon, cast, a use alone, a standing reached and a check on a goal line"
 	].join("\n"));
 	assert.match(r.text, /^  abandon 101$/m);
 	assert.match(r.text, /^  cast 9002 "Example Spell"$/m);
-	assert.match(r.text, /^  use 402$/m);
+	assert.match(r.text, /^  use 402 anywhere$/m);
 	assert.match(r.text, /when !turnedin 102\n  when !turnedin 101\n  accept 102/);
 });
 

@@ -922,6 +922,8 @@ export function convertGuide(guide, data, opts) {
 		defaultMap,
 		category: klass ? "Class" : opts.category || "Leveling",
 		folder: opts.folder || null,
+		// A profession's leveling guide (titled with the profession): its skill bar (Polestar 0.4.4 `skills`).
+		skills: opts.category === "Professions" && PROFESSIONS.has(title) ? [title] : null,
 		sourceSteps: guide.steps.length,
 		steps,
 	};
