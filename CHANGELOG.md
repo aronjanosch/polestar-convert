@@ -2,7 +2,23 @@
 
 ## Unreleased
 
-For Polestar 0.4.1: the page's compiler and data are Polestar 0.4.1's.
+For Polestar 0.4.4: the page's compiler and data are Polestar 0.4.4.2's, and a
+converted pack needs Polestar 0.4.4 or newer.
+
+- **All sources: the pack loads on demand**: each faction's guides go into an
+  addon part of their own (`PolestarPack_<Name>_Alliance`, `_Horde`) that
+  Polestar loads only for a character of that faction, and a guide's steps are
+  read when it is opened. A RestedXP pack was one file of almost 40 MB loaded
+  whole.
+- **All sources: newer game data**: Polestar 0.4.4.2's quests, NPCs and places.
+  Quests the old data did not know (Dungeon Set 2's quests on Forever) are
+  matched now instead of quoted by name.
+- **All sources: an item to use with no place** (no quest objective, no point
+  given) is used where the player stands (`use … anywhere`), instead of an
+  arrow with nowhere to lead and a compiler warning.
+- **Zygor: profession guides show their skill bar**: a profession's leveling
+  guide names its profession (`skills`), so Polestar's guide window shows the
+  skill in place of XP.
 
 - **RestedXP: menus and jumps (`.skipto`), `.questcount`**: a step that offers
   options to pick between (each with where it jumps) becomes one step per

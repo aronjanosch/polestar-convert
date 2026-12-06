@@ -11,7 +11,9 @@ export function packIdProblem(id) {
 }
 
 // A new pack's pack.json, with the key order Polestar's `new` writes. The guides are
-// their authors' work, so no open licence: for the player's own use.
+// their authors' work, so no open licence: for the player's own use. A converted pack
+// runs to tens of megabytes, so it loads on demand (Polestar 0.4.4): each faction's
+// guides in a part of their own, every guide's steps read when it is opened.
 export function packJson({ id, title, author, version = "0.1.0" }) {
-	return JSON.stringify({ id, title, author, version, license: "Personal use: converted from guides you own" }, null, "\t") + "\n";
+	return JSON.stringify({ id, title, author, version, license: "Personal use: converted from guides you own", load: "on-demand" }, null, "\t") + "\n";
 }

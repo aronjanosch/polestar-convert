@@ -25,7 +25,9 @@ The command line takes the game data and the compiler from this site too.
   translated texts in first. Errors from the compiler stop the ZIP; warnings do not.
   The page's Content-Security-Policy allows connections to its own site only.
 - The ZIP holds the addon folders (`PolestarPack_<Name>/` with the guides, and sibling
-  addons such as the language addon `<folder>_zhCN` beside it), ready to unzip into
+  addons such as the language addon `<folder>_zhCN` and, since the pack loads on
+  demand (pack.json `load`), each faction's part `<folder>_Alliance` and
+  `<folder>_Horde` beside it), ready to unzip into
   `Interface/AddOns`. Polestar itself must be in that folder. Where
   `showDirectoryPicker` exists, the page can also write the folders there.
 - `tools/pages.mjs` builds the compiler (cargo, wasm-bindgen via mise) and the

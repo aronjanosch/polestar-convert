@@ -5,7 +5,7 @@
 //
 // Guide = {
 //   name,                   // for report lines
-//   title, faction?, classes?, races?, levels?, zone?, defaultMap?, category?, folder?,
+//   title, faction?, classes?, races?, levels?, zone?, defaultMap?, category?, folder?, skills?,
 //   next?                   // slug of the following guide, set by the CLI
 //   steps: [Step],
 // }
@@ -63,7 +63,8 @@ export function goalText(g) {
 			if (g.profession) return `train ${g.profession.includes(" ") && !g.rank ? q(g.profession) : g.profession}${g.rank ? " " + g.rank : ""}${g.npc ? " npc " + g.npc : ""}`;
 			if (g.class) return "train class";
 			return `train ${g.npc}`;
-		case "use": return `use ${g.item}${g.quest != null ? ` quest ${g.quest}.${g.oi}` : ""}${atText(g.at)}`;
+		// No quest and no place: used where the player stands (Polestar 0.4.4 `anywhere`), not an arrow to nowhere.
+		case "use": return `use ${g.item}${g.quest != null ? ` quest ${g.quest}.${g.oi}` : ""}${g.quest == null && !g.at ? " anywhere" : atText(g.at)}`;
 		case "level": return `level ${g.level}${g.xp != null ? "+" + g.xp : ""}`;
 		case "skill": return `skill ${q(g.skill)} ${g.n}`;
 		case "task": return `task ${q(g.text)}${atText(g.at)}`;
