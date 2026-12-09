@@ -8,8 +8,10 @@
 
 // The string escapes the game's SavedVariables writer can produce (Lua 5.1 short
 // strings): named ones, quote and backslash; every other byte comes as itself or
-// as `\ddd`. A quoted string does not span lines.
-const NAMED = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, 92: 92, 34: 34, 39: 39 };
+// as `\ddd`. A quoted string does not span lines. Keyed by the byte after the
+// backslash, as the reader looks it up.
+const NAMED = Object.fromEntries(Object.entries({ a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92, '"': 34, "'": 39 })
+	.map(([c, byte]) => [c.charCodeAt(0), byte]));
 const isSpace = (b) => b === 32 || b === 9 || b === 10 || b === 13;
 const isDigit = (b) => b >= 48 && b <= 57;
 const isIdent = (b) => isDigit(b) || (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b === 95;
