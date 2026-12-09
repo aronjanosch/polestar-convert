@@ -54,6 +54,9 @@ converted pack needs Polestar 0.4.4 or newer.
   WTF folder too (pick the World of Warcraft or the client folder), and
   `polestar-convert rxp --saved-variables <RXPGuides.lua>` converts one alone.
   What cannot be unpacked is counted in the report, as is everything read.
+- **RestedXP: SavedVariables strings with `\r`, `\n`, `\t` and the other
+  letter escapes** are read as Lua reads them; the reader stopped on them with
+  "unknown escape" (#40).
 - **RestedXP: companion guide addons**: `--path` and the browser page now also
   pick up companion addons beside `RXPGuides` in `Interface/AddOns` whose
   `.toc` lists `RXPGuides` as a dependency (following `.lua` and `.xml` entries

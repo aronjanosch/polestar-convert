@@ -77,6 +77,13 @@ test("parseSavedVariables: the game's dump, every value form", () => {
 		/a SavedVariables string ends early/);
 });
 
+test("parseSavedVariables: every named escape reads as its byte", () => {
+	const vars = parseSavedVariables(text('X = "\\a\\b\\f\\n\\r\\t\\v\\\\\\"\\\'"\nCR = "\\r"\n'));
+	assert.deepEqual([...vars.X], [7, 8, 12, 10, 13, 9, 11, 92, 34, 39]);
+	assert.deepEqual([...vars.CR], [13]);
+	assert.throws(() => parseSavedVariables(text('X = "\\q"\n')), /unknown escape/);
+});
+
 test("savedGuides: the imported guides as guide files, one copy of each", async () => {
 	const report = new Report();
 	const file = savedVariables([
